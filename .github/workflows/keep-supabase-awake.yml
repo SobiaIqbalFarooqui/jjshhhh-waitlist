@@ -1,0 +1,31 @@
+# Supabase's free plan pauses a project after about a week without activity,
+# which breaks the waiting-list form. This pings the database every 3 days so it stays awake.
+# It only reads (and reads nothing: limit=0), so it never adds rows to the list.
+# Run it by hand any time from GitHub → Actions → "Keep Supabase awake" → Run workflow.
+
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 9 */3 * *"   # 09:17 UTC every third day
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Same public values the website uses in index.html (the anon key is meant to be public).
+      SUPABASE_URL: https://deiimzcgzcxpstyehucg.supabase.co
+      SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRlaWltemNnemN4cHN0eWVodWNnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY0Njk5MjQsImV4cCI6MjEwMjA0NTkyNH0.1_6sE4Mnc9LvBIWaqx8X-WqOSI8HC8-Bl1E2lLAZ0-0
+    steps:
+      - name: Ping the emails table
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
+            "$SUPABASE_URL/rest/v1/emails?select=email&limit=0" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "Supabase answered HTTP $status"
+          # Anything but 200 fails the run, so GitHub emails you if the project is paused or broken.
+          test "$status" = "200"
